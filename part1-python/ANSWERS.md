@@ -1,7 +1,15 @@
 # Part 1: Python
 
-Code in this folder: `event_processor_fixed.py`, `test_event_processor.py`, `validation/`, `risk_scores.py`.
-Run the tests with `cd part1-python && pytest -q` and `cd validation && pytest -q`.
+Code, one folder or file per question:
+
+| Question | Where | Run |
+|---|---|---|
+| Q1b, Q1c | `q1_incident_debugging/event_processor_fixed.py`, `q1_incident_debugging/test_event_processor.py` | `cd q1_incident_debugging && pytest -q` |
+| Q2a | `q2_data_validation/q2a_explore_events.py` | `python q2a_explore_events.py events.json trips.json` |
+| Q2b | `q2_data_validation/validator.py`, `q2_data_validation/test_validator.py` | `cd q2_data_validation && pytest -q` |
+| Q3b | `q3_performance/risk_scores.py`, `test_risk_scores.py`, `benchmark_risk_scores.py` | `cd q3_performance && pytest -q && python benchmark_risk_scores.py` |
+
+The Q1 code carries its own explanation as comments. Read `event_processor_fixed.py` top to bottom; each bug is marked `BUG n` where it is fixed.
 
 ---
 
@@ -34,86 +42,115 @@ So the loss is **after** the filter and **before** the write, which narrows it t
 
 ### 1b. Bugs in `event_processor.py`
 
-| # | Bug | Symptom | Fix |
-|---|---|---|---|
-| 1 | `df['event_name'] == 'overspeeding'`: data is `Overspeeding`. The comparison is case-sensitive, so the filter matches 0 rows. | Empty reports for every org. This alone yields "0 overspeeding events". | Normalise: `.str.strip().str.lower() == 'overspeeding'`. |
-| 2 | `groupby([...]).agg(...)` without `as_index=False` moves `organisation_id`, `driver_id`, `date` into the index. Then `agg['organisation_id']` raises `KeyError`. | Crash, or (in the deployed variant) empty per-org selections and the pandas "empty after filtering" warning. | `groupby(..., as_index=False)`, filter on the column. |
-| 3 | `to_csv(filepath, index=False)` on a frame whose keys are in the index drops `driver_id` and `date` from the CSV. | Even if rows were written, the report would have no driver or day, only counts and durations. | Keys as columns (fix 2); `index=False` is then correct. |
-| 4 | Org list comes from **all** events (`df['organisation_id']`), the data from overspeeding only. An org with no overspeeding gets a missing/empty file and nothing says so. | Silent zero reports are indistinguishable from "no incidents". | Still emit a header-only file (consumers can rely on the file existing) but log a WARNING for 0 rows. |
-| 5 | Org id dtype is not controlled (int in JSON, `str` in file names and any caller comparison). | Equality filters silently match nothing when the types differ. | Cast to `str` once in `load_events`. |
-| 6 | `generate_summary_stats` reads `events_df['date']`, which only exists on the local `df` inside `load_and_aggregate_events`. | `KeyError: 'date'` for any caller passing raw events. | Derive `date` inside when missing; use `groupby`. |
-| 7 | No `os.makedirs(out_dir)`; no required-column check; relative `'events.json'` path; no exit code or alert on empty output. | First run in a clean environment fails; schema drift produces confusing errors; empty results look like success. | `makedirs(exist_ok=True)`, explicit column check with a clear error, CLI args, WARNING on empty. |
-| 8 | `date = timestamp[:10]` takes the UTC date by string slicing and trusts the format. | Not wrong for UTC reports, but wrong if a report is expected per local day (the README says trips must be localised), and a bad string silently becomes a bad date. | `pd.to_datetime(..., utc=True)`. Local-time bucketing is not possible for events because they carry no timezone (see Decision Log). |
+Fixed script: `q1_incident_debugging/event_processor_fixed.py`. The same numbering is used in the code comments.
 
-Fixed script: `event_processor_fixed.py`. Run against the real data it reports 240 overspeeding events in the aggregates.
+| # | The bug | Symptom (link to the report) | Fix | How sure I am |
+|---|---|---|---|---|
+| 1 | The filter is `event_name == 'overspeeding'`, but the data says `Overspeeding`. | The filter matches **0** rows, so every report is empty. This alone explains "zero overspeeding events". | Compare `.str.strip().str.lower()`. | **Verified:** 0 matches vs 240 in `events.json`. |
+| 2 | `groupby([...]).agg(...)` moves `organisation_id`, `driver_id` and `date` into the **index**. The code then reads `agg['organisation_id']` as a column and writes with `index=False`. | The supplied code raises `KeyError: 'organisation_id'`. Even if it did not, `index=False` would drop `driver_id` and `date` from the CSV. | `groupby(..., as_index=False)`. | **Verified:** I reproduced the crash. |
+| 3 | `organisation_id` has no controlled type (an int in the JSON, text in file names or in any caller). | A comparison such as `col == "101"` on an int column silently matches nothing: "240 filtered, 0 written, empty-frame warning", which is what the logs show. | Cast to text once, in `load_events`. | **Hypothesis.** It fits the logs but I cannot prove it from the files supplied. |
+| 4 | The org list comes from **all** events, but the data comes from overspeeding only, and a 0-row result is logged like any other. | An org with no overspeeding gets an empty file and no signal, so a real failure looks like "no incidents". | Still write a header-only file, but log a WARNING when it is empty. | Design flaw; the original's behaviour is clear from the code. |
+| 5 | `generate_summary_stats` reads `events_df['date']`, a column that exists only inside the other function. | `KeyError: 'date'` for any caller that passes raw events. | Derive `date` when it is missing. | **Verified:** the test fails on the original. |
+| 6 | No `os.makedirs`, no check for required columns, hard-coded `events.json` and `output/`. | Fails on a clean machine; a schema change gives a confusing pandas error. | `makedirs(exist_ok=True)`, an explicit column check with a clear error, command-line arguments. | Minor but real. |
 
-### 1c. Tests
+**Design note (not counted as a bug).** The report date is the UTC date from the timestamp. Events carry no timezone, so a local-day report cannot be produced from this file. Trips have a timezone and events do not. I left it as UTC and would ask the business whether local days are needed.
 
-`test_event_processor.py` has four unit tests plus one real-data test:
+**Behaviour changes to be aware of:** the output CSVs now contain `driver_id` and `date`; organisation ids are text; logging replaces `print`.
 
-1. `test_overspeeding_is_matched_case_insensitively`: feeds `"Overspeeding"` and asserts the aggregate count is 3 (bug 1).
-2. `test_every_org_file_has_rows_and_keeps_driver_and_date`: end-to-end on a tiny file; asserts exact columns, exact values (count 2, total 40, avg 20.0) and that both org files are non-empty (bugs 2, 3, 5).
-3. `test_org_without_overspeeding_gets_header_only_file_and_no_crash` (bug 4).
-4. `test_summary_stats_works_on_raw_frame` (bug 6).
-5. A real-data test (`EVENTS_JSON=... pytest`) asserting the aggregate total equals 240, the number the on-call log already told us.
+**Check on the real data:** `python event_processor_fixed.py events.json out/` reports 240 overspeeding events, in 30 aggregate rows across the two organisations, matching the 240 in the production log.
 
-I ran the same tests against the **original** code: 4 fail (TypeError/KeyError), confirming they would have caught the problems. All pass against the fix.
+### 1c. Unit tests
+
+`q1_incident_debugging/test_event_processor.py` has **three** tests, as the question asks. Each uses tiny hand-checkable data and end to end.
+
+| Test | Catches | What it asserts |
+|---|---|---|
+| `test_overspeeding_report_is_correct_for_every_org` (run for int ids **and** text ids) | Bugs 1, 2, 3 | Both orgs get non-empty reports; org 101's row is exactly driver 1, 2022-01-01, count 2, total 40, mean 20.0; the harsh-braking event is not counted. |
+| `test_org_without_overspeeding_is_reported_not_lost` | Bugs 4, 6 | An org with no overspeeding gets a header-only file; the output folder is created; other orgs are unaffected. |
+| `test_summary_stats_accepts_raw_events` | Bug 5 | `generate_summary_stats` works on raw events and returns the right counts and date range. |
+
+Evidence that they would have caught the bugs: the tests only call functions that exist in both versions, so the same file runs against the original. On the **fixed** script all pass (3 tests, shown as 4 results because the first test runs twice). On the **original**, all 4 fail with `KeyError`. Command: `EVENT_PROCESSOR_MODULE=event_processor pytest -q` with the original copied next to the test.
 
 ---
 
 ## Question 2: Data validation framework
 
-### 2a. Data quality observations
+### 2a. Data quality issues
 
-I profiled `events.json` (1,000 records) before designing rules, because I did not want to guess.
+I profiled `events.json` with a script, `q2_data_validation/q2a_explore_events.py`, so every number below can be re-run. First the baseline: the file is structurally clean (1,000 rows, no nulls, no duplicate ids, no duplicate content, four event names, durations 1 to 240, one timestamp format). The problems are in what the data **means**.
 
-What the data **actually** shows:
-- Structurally clean: no nulls, no duplicate `id`, no duplicate content, `event_duration` 1 to 240, all timestamps in one format (`...000Z`), exactly four event names.
-- **`driver_id` is not unique to an organisation.** Drivers 1001, 1002 and 1003 each appear under both org 101 and 102 (for example driver 1001: 151 events in 101, 170 in 102). The README says drivers are employed by one organisation. Either `driver_id` is only unique within an org (then every join on `driver_id` alone is wrong, and risk scores would be blended across customers), or the data is mis-attributed. This matters most: it can leak one customer's data into another's report.
-- **Data is stale.** All events are 2022-01-01 to 2022-01-05. Anything that computes "last 30 days" relative to now (the Q3 function does) returns nothing. Also, the logs are from April 2026.
-- Only 3 drivers and 2 orgs in events, but `trips.json` has 5 drivers and 3 orgs (org 103, drivers 1004 and 1005 have trips but no events). A join would silently drop them, or show them as perfectly safe.
-- No timezone or device id on events, so events cannot be localised or traced to a device.
-- Event casing: `Overspeeding` here, `overspeeding` in the code (this is the Q1 root cause).
+**Observed in the file**
 
-What I would **expect in production** (not present in this sample, so I tested them with synthetic records):
-- Missing or null fields, wrong types (`"1001"` strings), unparseable or timezone-less timestamps. These fail or silently mis-bucket downstream.
-- Duplicate `id` from device retries. Inflates counts and risk scores.
-- `event_duration` zero, negative, or huge (device fault). Skews averages and the `* 0.01` duration term in risk scores.
-- Timestamps in the future (clock drift) or very old (replayed or late batches).
-- New `event_name` values from firmware updates. In the risk formula an unknown name gets weight 0, i.e. it silently counts as safe.
+| # | Issue | Evidence (from the script) | Why it matters |
+|---|---|---|---|
+| 1 | **`driver_id` is not unique to an organisation.** | Drivers 1001, 1002 and 1003 each appear in both org 101 and org 102 (for example driver 1001: 151 events in 101, 170 in 102). | The README says a driver is employed by one organisation. Any join or risk score keyed on `driver_id` alone mixes two customers' data, which is both wrong and a privacy problem. |
+| 2 | **The same driver is in two organisations at the same time.** | 46 pairs of events, for one driver, in different organisations, whose time intervals (timestamp to timestamp + duration) overlap. | A person cannot drive for two customers at once, so this supports issue 1: the ids probably are only unique within an organisation. It turns a suspicion into evidence. |
+| 3 | **The data is old.** | 2022-01-01 to 2022-01-05, about 1,800 days before the day I ran it. The production logs in the brief are from 2026. | Anything that means "the last 30 days" (the Q3 function) returns nothing on this file. A validator must decide whether old is an error. I chose to flag it. |
+| 4 | **Events lack a timezone, a device id and an arrival time.** | The only columns are `id`, `timestamp`, `organisation_id`, `driver_id`, `event_name`, `event_duration`. | Events cannot be localised (trips can), traced to a device, or checked for delivery delay. |
+| 5 | **Rows are not in time order.** | 482 of 999 rows have a timestamp earlier than the row before. | Code that assumes a sorted file (rolling windows, "latest event") would be wrong. Always sort explicitly. |
+| 6 | **Events and trips disagree about who exists.** | Trips have org 103 and drivers 1004 and 1005, which never appear in events. Nine (org, driver) pairs are only in trips. | An inner join silently drops them, and a driver with trips and no events looks perfectly safe. |
 
-### 2b. Framework
+**Expected in production (not in this sample, so tested with synthetic records instead):** missing or null fields and wrong types (`"1001"` as text) break grouping and sums; unparseable or future timestamps put an event on the wrong day or in no window; duplicate `id`s from device retries inflate counts and risk scores; zero, negative or huge durations skew averages and the `duration * 0.01` term in the risk formula; new `event_name` values from a firmware update get a risk weight of 0, so they silently count as "safe"; truncated or invalid JSON, and empty files, from interrupted uploads.
 
-`validation/validator.py` (CLI + library), tests in `validation/test_validator.py` (19 pass).
+### 2b. The framework
 
-**Severity model**
+Code: `q2_data_validation/validator.py`; tests: `test_validator.py` (25 pass). The file's top comment explains the design, and each rule has a docstring saying what it checks and why it has its severity.
 
-| Severity | Meaning | Rules |
+**What "clean" means (my definition).** A record is clean if we can *attribute* it (organisation and driver, as integers), *place it in time* (a parseable timestamp, not in the future), *count it once* (id not seen before) and *trust its numbers* (a positive duration). These four are what the reports depend on. A record that fails one would corrupt a report silently, so it is rejected. Anything merely suspicious is kept and flagged, because dropping a real safety event is worse than showing a human a doubtful one.
+
+**Rules and severities**
+
+| Severity | Rule | Reason |
 |---|---|---|
-| `REJECT` | Unusable. Dropped from clean output, listed in report. | not an object; missing or null required field; wrong type (ids not int, duration not number); unparseable timestamp; timestamp more than 5 min in the future; `event_duration <= 0` or NaN; duplicate `id` (second occurrence). |
-| `AUTOFIX` | Lossless, unambiguous repair. Original value is recorded in the report. | numeric strings to int (`"1001"` -> 1001); event-name case/whitespace to canonical spelling. |
-| `FLAG` | Kept, but a human or a downstream owner should look. | timestamp older than 30 days; `event_duration > 3600s`; unknown `event_name`. |
-| Dataset-level | Reported, never rejects a single row. | `driver_id` under more than one org; reject rate above 5% (suggests an upstream fault and the batch should probably fail). |
+| **REJECT** | Not a JSON object; a required field missing or null | Cannot attribute or place it. |
+| | `id`, `organisation_id` or `driver_id` not an integer (booleans do not count); duration not a number | Grouping and sums break. |
+| | Unparseable timestamp; timestamp more than 5 minutes in the future | Cannot place it, or a device clock fault. |
+| | Duration zero, negative or NaN | No meaning; distorts averages. |
+| | Repeated `id` (first one kept) | Device retries would double-count. |
+| **AUTOFIX** | `"1001"` becomes `1001` | Lossless and unambiguous. |
+| | `" overspeeding "` or `"HARSH BRAKING"` becomes the canonical name | Only case and spaces are repaired, never a guessed word. This is the Q1 bug class. |
+| **FLAG** | Timestamp older than 30 days | Late data or a replay; real events. |
+| | Duration over 3,600 s | Probably a stuck sensor, but a human decides. |
+| | Unknown `event_name` | New firmware may add types; rejecting would lose real events. |
+| **Dataset level** | A `driver_id` under more than one organisation | Reported, never rejects (issues 1 and 2). |
+| | Reject rate above 5% | Probably an upstream fault; consider failing the whole batch. |
 
-**Justification of "clean".** The business did not define it, so I defined it by what breaks downstream: a record is clean if it can be correctly attributed (org, driver), placed in time, and counted once. Anything that breaks one of those three is rejected. Things that are merely suspicious are flagged, because rejecting valid data from a safety system is worse than letting a human review it (a missing harsh-braking event hides a risky driver).
+**Design points worth knowing**
+- **Two stages.** Structural rules (is it an object, are the fields present) run first; content rules run only if those pass, so they never see malformed input.
+- **Order matters.** Auto-fixes run before the type and range checks so those see the repaired values.
+- **No side effects.** Rules work on a copy, so the original record is still there to show in a rejection and the caller's data is never modified.
+- **Extensible.** A new rule is one function added to a list.
 
-**Report.** Console text and optional JSON (`--out`): totals; passed clean / auto-fixed / flagged / rejected; counts by severity and rule; dataset-level findings; the first 10 rejected records with reasons. `--clean` writes accepted records.
+**The report** (`--out` writes JSON): total records; how many passed (clean, auto-fixed, flagged) and how many failed; findings by severity and rule; dataset-level findings; and the first rejections with the reason for each. An example from a deliberately messy file:
 
-**File handling.** Missing file, a directory, unreadable/non-UTF-8, empty or whitespace-only, invalid JSON (with line and column), top level not an array, and an empty array each produce a specific message and exit code 1. Rejected records give exit code 2, so Airflow can distinguish "bad file" from "bad rows".
+```
+  total records          : 8
+  PASSED  (accepted)     : 3   (clean 1, auto-fixed 1, flagged 1)
+  FAILED  (rejected)     : 5
+  [REJECT] bad_timestamp: 1, duplicate_id: 1, missing_field: 1, non_positive_duration: 1, not_an_object: 1
+  rejected #3: cannot parse timestamp 'not-a-date'
+  [DATASET] reject rate 62.5% is above 5%: probably an upstream fault, consider failing the whole batch.
+```
 
-**Result on the real file:** 1000 records, 0 rejected, 0 auto-fixed, 1000 flagged `stale_timestamp` (the data is from 2022, which is correct behaviour when run today), plus the dataset-level driver/org finding.
+**Missing, empty or invalid input** each give a specific message and exit code 1 (never a traceback): file not found, not a file, unreadable, empty or whitespace only, invalid JSON (with line and column), top level not an array, empty array. Rejected records give exit code 2, so a scheduler can tell "bad file" from "bad rows".
 
-Known limitations: it loads the whole file in memory (fine for hourly files, see Q3c for what to do otherwise); `now` is injectable in `validate()` but there is no CLI flag for it.
+**Result on the real file:** 1,000 records, 0 rejected. Run today, all 1,000 are flagged stale because the data is from 2022. With `--as-of 2022-01-06` all 1,000 are clean. The dataset-level finding about drivers in two organisations is reported either way.
+
+**Checks I ran:** 25 tests pass. I also broke one rule on purpose (the NaN check) in a temporary copy and confirmed a test failed, so the tests are not empty. Counting regression: an earlier version computed "clean" in a way that gave the wrong number for a record that was both auto-fixed and flagged; `test_counts_are_consistent_...` covers it.
+
+**Limitations:** the whole file is read into memory (fine for hourly files; Q3c covers larger ones); the severity limits (30 days, 3,600 s, 5%) are my judgement and are constants at the top of the file for the business to change.
 
 ### 2c. Rules I deliberately did not implement
 
-- **Org/driver referential integrity** (does the driver belong to this org?): no reference data was provided, and guessing would reject valid records. I report the ambiguity at dataset level instead.
-- **Cross-file checks with `trips.json`** (event during a trip, driver has trips): events can arrive without a trip record, and the join keys are unclear. A good *later* rule once the data owners confirm the relationship.
-- **Statistical outliers per driver or org** (z-scores on duration, event-rate spikes): need history and tuning; false positives would train people to ignore the report.
-- **Per-event-type duration ranges** (e.g. harsh braking should be under 10 s): I do not know the units or the device spec. The single 3600 s cap is a guard against faults, not a business rule.
-- **Event id gaps / sequence checks:** ids look like synthetic 0..999 here; in production they are likely UUIDs or non-contiguous.
-- **Schema evolution / unknown extra fields:** extra fields pass through untouched. I would not reject on them, because producers add fields before consumers are ready.
-- **Rejecting unknown `event_name`:** flagged instead, so new firmware does not cause data loss.
+- **Organisation and driver referential integrity** (does this driver belong to this organisation?). No reference data was provided. Guessing would reject valid records. Issues 1 and 2 are reported at dataset level instead, and need an answer from the data owner.
+- **Cross-checks with `trips.json`** (an event should fall inside a trip; the driver should have trips). Events can legitimately arrive without a trip, and the join keys are unclear (issue 6). A good later rule once the relationship is confirmed.
+- **Duplicates by content** (same org, driver, type and timestamp, with a different id). I cannot tell a retry from two real events. There are none in the sample, and a wrong guess would delete a real event.
+- **Statistical outliers** (per-driver or per-organisation rates and durations). Needs history and tuning, and false alarms teach people to ignore the report.
+- **Per-event-type duration limits** (for example harsh braking under 10 s). I do not know the units or the device specification. The single 3,600 s limit guards against faults, not against business rules.
+- **Id gaps or sequence checks.** The ids here look synthetic (0 to 999); in production they may be UUIDs.
+- **Rejecting unknown extra fields.** Producers add fields before consumers are ready; passing them through is safer.
+- **Rejecting unknown event names.** Flagged instead, so a new firmware type does not lose data.
+- **Row order.** Not validated, because the file is allowed to be unsorted (issue 5). Consumers must sort.
 
 ---
 
@@ -131,25 +168,40 @@ Let N = events, D = distinct drivers.
 - `datetime.now()` is called once (fine).
 - Memory: `events` + per-driver `driver_events` lists (references, cheap).
 
-So the entire problem is the per-driver rescan. Everything else is linear. Measured: 20k events / 500 drivers takes 0.54 s; at the target size (100k events / 5,000 drivers, 50x more driver-event pairs) the original takes **22 s** on this machine, which is already over the 10 s budget and grows quadratically with fleet size.
+**Overall complexity: O(N + D x N + N) = O(D x N).** Since D can be as large as N (every event from a different driver), the worst case is O(N^2), but the realistic case here is D x N = 5,000 x 100,000 = 500 million comparisons. Everything else in the function is linear, so the entire problem is the per-driver rescan.
 
-### 3b. Rewrite (`risk_scores.py`)
+**Measured** (`benchmark_risk_scores.py`, synthetic data, this laptop): 20k events and 500 drivers take about 0.4 to 0.55 s. At the target size (100k events, 5,000 drivers) the original takes **about 21 to 24 s**, which is over the 10 s budget. Going from the small case to the target multiplies D x N by 50, and the time rose by about the same factor, which is the signature of the quadratic term.
 
-Optimisations:
-1. **One pass, grouped by driver using dicts** (`totals`, `counts`, `daily`). This removes the D x N term: O(N).
-2. **Parse each timestamp once**, only for the window check; `ts[:-1]` instead of `rstrip` (cheap, and `rstrip('Z')` would also strip several Zs).
-3. **Compute each event's score once** (`weight + duration * 0.01`) and add it to both the total and the daily bucket. The original added weight and duration separately to the total. Same value except for float rounding; I verify equivalence with a tolerance and the output is rounded to 2 dp as before.
-4. **Load once** (`load_events`) and pass the list in, so callers can reuse it and tests do not need files.
-5. **Preserved behaviour on purpose:** every driver appears in the output even with zero in-window events; unknown event names score 0 weight but still add the duration term; `highest_risk_day` ties go to the first day seen (insertion order follows event order, as before); `now` is injectable so results are reproducible.
+### 3b. Rewrite
 
-Results (`python risk_scores.py`):
-- 20k events / 500 drivers: original 0.54 s, optimised 0.015 s, outputs equivalent.
-- **100k events / 5,000 drivers: original 22 s, optimised 0.11 s** (target was under 10 s), outputs equivalent.
-- On the real `events.json` with a fixed `now` of 2022-01-06: outputs equivalent.
+Code: `q3_performance/risk_scores.py`. The function keeps its **original signature** (`calculate_rolling_risk_scores(events_file, window_days=30)`) and output format, so it is a drop-in replacement. The only addition is an optional `now` argument, because the original called `datetime.now()` internally, which made it impossible to test or reproduce. It defaults to `datetime.now()`, so existing callers are unaffected. The module docstring and the comments next to each optimisation explain the changes.
 
-If it needed to go further I would use pandas (`groupby`) or Polars, but at 0.11 s the extra dependency buys nothing.
+**The optimisations, and what each is actually worth** (measured in `benchmark_risk_scores.py`, 100,000 events / 5,000 drivers):
 
-One pre-existing issue I preserved rather than silently changing: the timestamps are UTC but are compared with `datetime.now()` in **local** time. In production this should be `datetime.now(timezone.utc)`.
+| # | Change | Effect |
+|---|---|---|
+| 1 | **One pass over the events, accumulating into per-driver dictionaries** (`totals`, `counts`, `daily`). A driver's numbers are updated as its events go by, so we never search for them. | **This is the whole win.** It removes the D x N term: about 24 s becomes about 0.12 s (roughly 200 times faster). I timed a version with only this change (`grouped_only`) and it already accounts for essentially all of the improvement. |
+| 2 | Look up `RISK_WEIGHTS.get` and `datetime.fromisoformat` once, outside the loop. | Micro-optimisation. Not measurable at this size (0.122 s with only change 1, 0.117 s with all three, which is within noise). |
+| 3 | Compute each event's weight and duration score once and use it for both the total and the daily breakdown (the original recomputed them in two loops). | Minor, within noise at this size. The two additions to the total stay separate and in the original order, so the result is identical. |
+
+I am reporting 2 and 3 as minor on purpose. The first draft of this answer listed "parse each timestamp once" as an optimisation, but the original already parsed each event once, so that was not a real change and I removed it.
+
+**Behaviour deliberately preserved**, so the output is identical and not just close: every driver in the file appears in the output even with no events in the window; an event name with no weight (for example `Tailgating`) adds weight 0 but still adds its duration term; events are added in file order with the same arithmetic, so the floating-point totals are bit-identical; and on a tie for `highest_risk_day` the day seen first wins.
+
+**Evidence of correctness:**
+- `test_risk_scores.py` (8 tests) compares the rewrite with the original using `==`, not a tolerance, on random data with three seeds, and on targeted cases: a driver with no events in the window, an unweighted event name, a tie for highest day, the inclusive window boundary, and the pure `score_events` function.
+- Identical results on the real `events.json` (with `now` fixed at 2022-01-06, since the file is old) and on both synthetic sizes.
+
+**Results:**
+
+| Size | Original | Rewrite (scoring only) | Rewrite (file read + scoring) |
+|---|---|---|---|
+| 20k events, 500 drivers | 0.4 to 0.55 s | about 0.01 s | about 0.04 s |
+| **100k events, 5,000 drivers** | **about 21 to 24 s** | **about 0.12 s** | **about 0.2 to 0.5 s** |
+
+The target was under 10 s, and it is met with a wide margin. End to end, most of what remains is reading and parsing the JSON file, and that figure varies a little from run to run. If it needed to go faster I would use pandas or Polars, but at this speed an extra dependency buys nothing.
+
+**One existing issue I kept rather than silently change:** timestamps are UTC but are compared with `datetime.now()`, which is local time. In production it should be `datetime.now(timezone.utc)`. I would raise it with the team before changing behaviour.
 
 ### 3c. Lambda: 512 MB, 60 s, 500 MB input on S3
 
@@ -173,16 +225,20 @@ My recommendation: Parquet or JSONL + streaming + incremental daily aggregates. 
 - Reports are by **UTC date** because events have no timezone. If the business wants local-day reports, events need a device or driver timezone (trips have one, events do not). I did not invent a mapping.
 - `event_duration` is in seconds (not stated).
 - "Thursday" in the incident text vs Friday in the first log entry: treated as missing logs rather than an error.
-- Python 3.9+ and pandas; verified on Python 3.14 / pandas 3.0.
+- The code is written for Python 3.9+ and pandas, but I only ran it on Python 3.14 with pandas 3.0, so 3.9 compatibility is untested.
 
 **Alternatives considered**
 - Q1: fixing only the string comparison. Rejected, since the script still crashes on the groupby index.
 - Q1: raising an exception on empty per-org results. I chose WARNING plus an empty file, because "no overspeeding for this org today" is legitimate, and I want downstream readers to always find a file.
 - Q2: using pydantic / pandera / Great Expectations. They are good, but a small dependency-free framework is easier to review in an assessment and makes the severity model explicit. In production I would likely adopt pandera or GX for the schema part.
 - Q2: rejecting stale and unknown-event records. Chose FLAG to avoid losing safety data.
-- Q3: pandas groupby or Polars. Pure-Python single pass was already 0.11 s and had no dependencies.
+- Q3: pandas groupby or Polars. A pure-Python single pass already runs in about 0.12 s at the target size and has no dependencies.
+- Q3: changing the function signature to take a list of events. Rejected because the brief says to rewrite the function and keep the output; I kept the original signature and added only an optional `now`.
 
 **AI tools used**
-- **IDE: Visual Studio Code**, for reviewing and editing the files and running pytest. The Kiro AI assistant ran the code against the real `data/` files, which let me check claims (for example the 240 overspeeding events and the timings) by running them instead of estimating.
-- Kiro (AI agent) read the assessment files, ran the code against the real data, drafted the fixed script, the tests, the validator and this write-up, and I reviewed the results. All numbers quoted here (240 events, 0.54 s, 0.11 s, 4 failing tests on the original) come from commands that were actually run.
-- *(Edit this line to describe your own usage accurately before submitting.)*
+- **Tool:** Kiro (AI coding assistant). **Editor:** Visual Studio Code. See the README for how I worked.
+- **What I used it for:** debugging the event processor and writing the fixed script and its three tests (Q1); designing the validation framework and tests, and profiling `events.json` (Q2); rewriting the risk-score function and benchmarking it against the original (Q3).
+- **How I directed it:** I guided Kiro with prompts, one task at a time, so that it did exactly what each question asks. When its output did not match what I wanted I corrected it with further prompts (for example: go task by task and explain each action; use only the number of tests the question allows; make the code readable for other engineers).
+- **My own work:** I read the requirements for this part myself and decided which assumptions to keep (they are listed above). I asked for the code comments, for clarity and readability, and Kiro wrote them. At my request Kiro also installed the tools needed to run and check the work (pytest, in a local virtual environment).
+- **How it was checked:** the fixed script and tests were run against the real `events.json` (240 overspeeding events); the same tests fail on the original script; the validator was run on the real file and on a deliberately broken one; the rewrite gives results identical to the original, 0.12 s against about 24 s at 100,000 events and 5,000 drivers. 37 tests pass.
+- **Not verified:** Python 3.9 compatibility (only Python 3.14 was run), and the explanation that organisation ids of different types caused the zero-row logs, which I could only label as a hypothesis.

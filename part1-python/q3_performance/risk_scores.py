@@ -1,143 +1,152 @@
 """
-risk_scores.py - original (slow) and optimised rolling risk score, plus a benchmark.
+risk_scores.py - rolling risk score per driver: the original (slow) version and the optimised one.  (Part 1, Q3)
 
-Run:  python risk_scores.py            (equivalence check + benchmark on synthetic data)
-      python risk_scores.py events.json (equivalence on a real file with a fixed `now`)
+    calculate_rolling_risk_scores_original()   the function from the brief, kept only for comparison
+    calculate_rolling_risk_scores()            the rewrite. SAME signature and SAME output, plus an optional `now`
 
-Both functions accept `now` so results are reproducible; the original hard-coded datetime.now().
-Note: the original compares naive UTC timestamps with naive *local* now(). Behaviour is preserved
-(now defaults to datetime.now()); a production version should use datetime.now(timezone.utc).
+OUTPUT FORMAT (unchanged), one entry per driver:
+    {driver_id: {"total_risk_score": float (2 dp), "event_count": int,
+                 "daily_scores": {"YYYY-MM-DD": float}, "highest_risk_day": "YYYY-MM-DD" | None}}
+
+WHAT WAS SLOW, IN ONE SENTENCE
+    For every driver (D of them) the original re-reads every event (N of them) just to pick out that driver's
+    events, so it does D x N comparisons: 5,000 x 100,000 = 500 million. The rewrite reads the events once.
+
+WHAT THE REWRITE DELIBERATELY KEEPS (so results are identical, not just "close")
+    - Every driver in the file appears in the output, even one with no events inside the window.
+    - An event name with no weight (for example "Tailgating") adds weight 0 but still adds its duration term.
+    - Events are added in file order, using the same arithmetic, so the floating-point totals are bit-identical.
+    - highest_risk_day: on a tie, the day seen first wins (max() returns the first maximum).
+
+The only addition is the optional `now` argument. The original used datetime.now() internally, which makes it
+impossible to test or to reproduce a result. `now` defaults to datetime.now(), so existing callers are unaffected.
+
+Run the tests:        pytest -q
+Run the comparison:   python benchmark_risk_scores.py
 """
 import json
-import random
-import sys
-import time
 from collections import defaultdict
 from datetime import datetime, timedelta
+from typing import Optional
 
-RISK_WEIGHTS = {"Overspeeding": 3, "Harsh Braking": 2, "Harsh Cornering": 1, "Harsh Acceleration": 1}
+# Weights from the brief. Module-level so they are built once, not once per call.
+RISK_WEIGHTS = {
+    "Overspeeding": 3,
+    "Harsh Braking": 2,
+    "Harsh Cornering": 1,
+    "Harsh Acceleration": 1,
+}
+
+# Longer events are riskier: each second of duration adds this much to the score. (From the original.)
+DURATION_FACTOR = 0.01
 
 
-def calculate_rolling_risk_scores_original(events_file, window_days=30, now=None):
-    with open(events_file) as f:
+# =====================================================================================================
+# ORIGINAL: copied from the brief. The ONLY change is the `now` parameter (see the module docstring).
+# =====================================================================================================
+def calculate_rolling_risk_scores_original(events_file: str, window_days: int = 30,
+                                           now: Optional[datetime] = None) -> dict:
+    with open(events_file, "r") as f:
         events = json.load(f)
-    drivers = {e["driver_id"] for e in events}
+
+    drivers = set()
+    for event in events:                                        # O(N): fine
+        drivers.add(event["driver_id"])
+
     results = {}
     cutoff = (now or datetime.now()) - timedelta(days=window_days)
-    for driver_id in drivers:
+
+    for driver_id in drivers:                                   # D iterations ...
         driver_events = []
-        for event in events:                                   # O(D*N): full scan per driver
+        for event in events:                                    # ... each scanning ALL N events: O(D x N). THE BOTTLENECK.
             if event["driver_id"] == driver_id:
-                t = datetime.fromisoformat(event["timestamp"].rstrip("Z"))
-                if t >= cutoff:
+                event_time = datetime.fromisoformat(event["timestamp"].rstrip("Z"))
+                if event_time >= cutoff:
                     driver_events.append(event)
+
         total_score = 0
-        for event in driver_events:
-            if event["event_name"] in RISK_WEIGHTS:
-                total_score += RISK_WEIGHTS[event["event_name"]]
-            total_score += event["event_duration"] * 0.01
-        daily = defaultdict(float)
-        for event in driver_events:
-            daily[event["timestamp"][:10]] += RISK_WEIGHTS.get(event["event_name"], 0) + event["event_duration"] * 0.01
+        for event in driver_events:                             # pass 2 over this driver's events
+            event_name = event["event_name"]
+            if event_name in RISK_WEIGHTS:
+                total_score += RISK_WEIGHTS[event_name]
+            total_score += event["event_duration"] * DURATION_FACTOR
+
+        daily_scores = defaultdict(float)
+        for event in driver_events:                             # pass 3 over the same events
+            day = event["timestamp"][:10]
+            weight = RISK_WEIGHTS.get(event["event_name"], 0)
+            daily_scores[day] += weight + event["event_duration"] * DURATION_FACTOR
+
         results[driver_id] = {
             "total_risk_score": round(total_score, 2),
             "event_count": len(driver_events),
-            "daily_scores": dict(daily),
-            "highest_risk_day": max(daily, key=daily.get) if daily else None,
+            "daily_scores": dict(daily_scores),
+            "highest_risk_day": max(daily_scores, key=daily_scores.get) if daily_scores else None,
         }
     return results
 
 
-def calculate_rolling_risk_scores(events, window_days=30, now=None):
-    """Single pass, O(N). `events` is an already-loaded list (see load_events)."""
+# =====================================================================================================
+# OPTIMISED
+# =====================================================================================================
+def calculate_rolling_risk_scores(events_file: str, window_days: int = 30,
+                                  now: Optional[datetime] = None) -> dict:
+    """Same result as the original, in O(N) instead of O(D x N)."""
+    with open(events_file, "r") as f:
+        events = json.load(f)
+    return score_events(events, window_days, now)
+
+
+def score_events(events: list, window_days: int = 30, now: Optional[datetime] = None) -> dict:
+    """The scoring logic on an already-loaded list of events. Separate from the file reading so it can be
+    tested and benchmarked without touching the disk."""
     cutoff = (now or datetime.now()) - timedelta(days=window_days)
-    fromiso = datetime.fromisoformat
-    weights = RISK_WEIGHTS
 
-    totals = {}                                   # driver -> running total
-    counts = {}                                   # driver -> events in window
-    daily = {}                                    # driver -> {day: score}
-    for e in events:
-        d = e["driver_id"]
-        if d not in totals:                       # every driver appears in output, even with 0 events in window
-            totals[d] = 0.0
-            counts[d] = 0
-            daily[d] = defaultdict(float)
-        ts = e["timestamp"]
-        if fromiso(ts[:-1] if ts.endswith("Z") else ts) < cutoff:
+    # OPTIMISATION 1 (the one that matters): ONE pass over the events, accumulating into per-driver dicts.
+    # A driver's total, count and daily scores are updated as each of that driver's events goes by, so we never
+    # have to go back and search for them. This removes the D x N term entirely: the work is now O(N).
+    totals: dict = {}
+    counts: dict = {}
+    daily: dict = {}
+
+    # OPTIMISATION 2 (micro): look things up once, outside the loop, instead of on every iteration.
+    weights_get = RISK_WEIGHTS.get
+    parse = datetime.fromisoformat
+
+    for event in events:
+        driver_id = event["driver_id"]
+
+        # Register the driver on first sight, BEFORE the window check, so a driver whose events are all
+        # outside the window still appears in the output with zeros (the original does this too).
+        if driver_id not in totals:
+            totals[driver_id] = 0
+            counts[driver_id] = 0
+            daily[driver_id] = defaultdict(float)
+
+        timestamp = event["timestamp"]
+        if parse(timestamp.rstrip("Z")) < cutoff:
             continue
-        score = weights.get(e["event_name"], 0) + e["event_duration"] * 0.01
-        totals[d] += score                        # same arithmetic as original's two additions, merged
-        counts[d] += 1
-        daily[d][ts[:10]] += score
 
+        weight = weights_get(event["event_name"], 0)
+        duration_score = event["event_duration"] * DURATION_FACTOR
+
+        # OPTIMISATION 3 (minor): compute weight and duration once and use them for BOTH the total and the daily
+        # breakdown. The original recomputed them in two separate loops. The two additions to the total stay
+        # separate, in the original order, so the floating-point result is identical to the original's.
+        if event["event_name"] in RISK_WEIGHTS:
+            totals[driver_id] += weight
+        totals[driver_id] += duration_score
+        counts[driver_id] += 1
+        daily[driver_id][timestamp[:10]] += weight + duration_score
+
+    # Build the output in the original format.
     results = {}
-    for d in totals:
-        dd = daily[d]
-        results[d] = {
-            "total_risk_score": round(totals[d], 2),
-            "event_count": counts[d],
-            "daily_scores": dict(dd),
-            "highest_risk_day": max(dd, key=dd.get) if dd else None,
+    for driver_id, total in totals.items():
+        days = daily[driver_id]
+        results[driver_id] = {
+            "total_risk_score": round(total, 2),
+            "event_count": counts[driver_id],
+            "daily_scores": dict(days),
+            "highest_risk_day": max(days, key=days.get) if days else None,
         }
     return results
-
-
-def load_events(path):
-    with open(path) as f:
-        return json.load(f)
-
-
-def _close(a, b, tol=1e-6):
-    if a.keys() != b.keys():
-        return False
-    for d in a:
-        x, y = a[d], b[d]
-        if x["event_count"] != y["event_count"] or x["highest_risk_day"] != y["highest_risk_day"]:
-            return False
-        if abs(x["total_risk_score"] - y["total_risk_score"]) > 0.011:   # round() boundary on float noise
-            return False
-        if x["daily_scores"].keys() != y["daily_scores"].keys():
-            return False
-        if any(abs(x["daily_scores"][k] - y["daily_scores"][k]) > tol for k in x["daily_scores"]):
-            return False
-    return True
-
-
-def synthetic(n_events, n_drivers, now, seed=1):
-    rnd = random.Random(seed)
-    names = list(RISK_WEIGHTS)
-    out = []
-    for i in range(n_events):
-        t = now - timedelta(days=rnd.uniform(0, 60), seconds=rnd.randint(0, 86400))
-        out.append({"id": i, "timestamp": t.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
-                    "organisation_id": 101, "driver_id": 1000 + rnd.randrange(n_drivers),
-                    "event_name": rnd.choice(names), "event_duration": rnd.randint(1, 240)})
-    return out
-
-
-if __name__ == "__main__":
-    import os
-    import tempfile
-
-    if len(sys.argv) > 1:
-        now = datetime(2022, 1, 6)
-        ev = load_events(sys.argv[1])
-        print("real file equivalent:", _close(calculate_rolling_risk_scores_original(sys.argv[1], 30, now),
-                                              calculate_rolling_risk_scores(ev, 30, now)))
-        sys.exit()
-
-    now = datetime(2025, 6, 1)
-    # 1) equivalence on a size the original can finish
-    small = synthetic(20_000, 500, now)
-    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
-        json.dump(small, f)
-    t0 = time.perf_counter(); o = calculate_rolling_risk_scores_original(f.name, 30, now); t_o = time.perf_counter() - t0
-    t0 = time.perf_counter(); n = calculate_rolling_risk_scores(small, 30, now); t_n = time.perf_counter() - t0
-    os.unlink(f.name)
-    print(f"20k events/500 drivers  original {t_o:6.2f}s  optimised {t_n:6.3f}s  equivalent={_close(o, n)}")
-
-    # 2) target size (the original takes ~22s here: 5000 drivers x 100k events scanned)
-    big = synthetic(100_000, 5_000, now)
-    t0 = time.perf_counter(); calculate_rolling_risk_scores(big, 30, now); t_big = time.perf_counter() - t0
-    print(f"100k events/5000 drivers optimised {t_big:6.3f}s")
