@@ -65,6 +65,8 @@ Known limitations I chose not to hide: a *non-transient* DB error (for example o
 
 ### 1c. Tests
 
+Three scenarios. Each says what is set up, what is done, and what is asserted. Scenarios 1 and 2 need a real Kafka and Postgres (for example Testcontainers); scenario 3 can be partly unit-tested with fakes. None of the three has been run.
+
 1. **Crash between write and commit does not duplicate (integration).**
    Setup: Testcontainers Kafka and Postgres with the unique constraint; publish 1,000 events with ids 1..1000. Run the service with a hook that throws after `WriteBatch` of the first batch but before `Commit`. Restart the service with the same group id.
    Assert: `SELECT count(*), count(DISTINCT event_id) FROM driver_events` returns 1000 and 1000, and the committed offset equals the end offset.
@@ -77,7 +79,6 @@ Known limitations I chose not to hide: a *non-transient* DB error (for example o
    Setup: publish `{"id":1,"driver_id":1,"organisation_id":1,"event_name":"x'); DROP TABLE driver_events;--","event_duration":5,"timestamp":"2022-01-01T00:00:00Z"}`, a message of `not json`, and a valid message.
    Assert: the table still exists and contains the injection string stored as a literal value; the `not json` payload is on the DLQ with its source offset in a header; the valid event is stored; all three offsets are committed.
 
-4. **(Bonus) Rebalance.** Start two consumers on a 2-partition topic, publish, add a third, assert no duplicates and no gaps over the whole run.
 
 ---
 
@@ -128,6 +129,9 @@ A rule of thumb: services (always on, concurrent, stateful, latency-bound, integ
 - Q2: event-timestamp-based windows. Rejected because of clock skew and unbounded retention.
 
 **AI tools used**
-- **IDE: Visual Studio Code** (C# Dev Kit extension is the natural fit for this part). Limitation: the consumer was compiled but not executed against real Kafka/Postgres. The de-duplicator was built and tested with xUnit (.NET 8).
-- Kiro (AI agent) drafted the review table, the corrected consumer, the de-duplicator and its tests, and the Python/trade-off prose. I installed .NET 8 afterwards, so the code compiles and the de-duplicator tests pass; the consumer itself was not run against Kafka/Postgres.
-- *(Edit this line to describe your own usage and any examples from your own experience in 2c.)*
+- **Tool:** Kiro (AI coding assistant). **Editor:** Visual Studio Code. See the README for how I worked.
+- **What I used it for:** reviewing the Kafka consumer and writing the corrected version (Q1), and writing the thread-safe de-duplicator, its tests and the Python and trade-off discussion (Q2).
+- **How I directed it:** I guided Kiro with prompts, one task at a time, so that it did exactly what each question asks. When its output did not match what I wanted I corrected it with further prompts (for example: go task by task and explain each action; use only the number of tests the question allows; make the code readable for other engineers).
+- **My own work:** I read the requirements for this part myself and decided which assumptions to keep (they are listed above). I asked for the code comments, for clarity and readability, and Kiro wrote them. At my request Kiro also installed the tools needed to run and check the work (.NET 8 SDK, through Homebrew).
+- **How it was checked:** both C# projects compile with no warnings; the de-duplicator's 12 test cases pass, including repeated runs of the two concurrency tests.
+- **Not verified:** the consumer has never been run against a real Kafka broker and Postgres, so the offset-commit and database behaviour is reviewed, not proven; the three test scenarios in Q1c are described, not run. The two examples in Q2c are realistic scenarios, not taken from my own experience.
