@@ -1,0 +1,152 @@
+# docker-compose.prod.yml - production-oriented version of resources/docker-compose.yml (Part 3, Q2b)
+#
+# NOT RUN: Docker is not installed on the machine used to prepare this. The YAML is parsed and its structure checked by
+# check_compose.py, but the containers have never started. Verify with:  docker compose -f docker-compose.prod.yml config
+#
+# Scope: a SINGLE-HOST deployment. This removes the data-loss, security and restart problems of the dev file, but one host
+# is still one failure domain. For real availability, run Kafka and Postgres as managed services (see ANSWERS.md, Q2b)
+# and keep only `event-processor` from this file, pointing KAFKA_BOOTSTRAP_SERVERS / DB_HOST at them.
+#
+# Needed before `up`:
+#   export PROCESSOR_TAG=<git sha>                       # immutable image tag, never "latest"
+#   mkdir -p secrets && openssl rand -base64 32 > secrets/db_password.txt && chmod 600 secrets/db_password.txt
+#   (secrets/ is git-ignored)
+# The processor must read DB_PASSWORD_FILE (small app change), and must touch /tmp/healthy while it is making progress.
+
+name: fleet-pipeline
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"      # without this json-file logs grow forever and fill the host disk
+    max-file: "5"
+
+services:
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.4.0
+    restart: unless-stopped
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_SERVER_ID: 1
+    volumes:                       # original had none: recreating the container wiped Kafka's metadata
+      - zk-data:/var/lib/zookeeper/data
+      - zk-log:/var/lib/zookeeper/log
+    healthcheck:
+      test: ["CMD-SHELL", "echo ruok | nc -w 2 localhost 2181 | grep -q imok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks: [backend]
+    deploy:
+      resources:
+        limits: { memory: 512m, cpus: "0.5" }
+    logging: *default-logging
+
+  kafka:
+    image: confluentinc/cp-kafka:7.4.0
+    restart: unless-stopped
+    depends_on:
+      zookeeper:
+        condition: service_healthy   # original: start order only, not readiness
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092     # reachable only inside the private network (no ports: published)
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1              # 3 on a real 3-broker cluster
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"               # a typo'd topic name must fail, not silently create a topic
+      KAFKA_LOG_RETENTION_HOURS: 168
+      KAFKA_LOG_RETENTION_BYTES: 21474836480                 # per-partition cap so the broker cannot fill the disk
+      KAFKA_HEAP_OPTS: "-Xms1g -Xmx1g"                       # keep the JVM inside the container limit
+    volumes:
+      - kafka-data:/var/lib/kafka/data                       # original had none: `compose down`/recreate deleted every message
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-broker-api-versions --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 6
+      start_period: 30s
+    networks: [backend]
+    deploy:
+      resources:
+        limits: { memory: 2g, cpus: "1.5" }
+    logging: *default-logging
+
+  postgres:
+    image: postgres:15.8                                     # pinned minor; plan upgrades deliberately
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: fleet_db
+      POSTGRES_USER: fleet_owner
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password       # no password in the file, in `docker inspect`, or in git
+    secrets: [db_password]
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fleet_owner -d fleet_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks: [backend]                                      # original published 5432 to the whole host network with admin/admin123
+    shm_size: 256m
+    deploy:
+      resources:
+        limits: { memory: 1g, cpus: "1.0" }
+    stop_grace_period: 60s                                   # let Postgres checkpoint instead of being killed after 10s
+    logging: *default-logging
+
+  event-processor:
+    image: registry.example.com/fleet/event-processor:${PROCESSOR_TAG:?set PROCESSOR_TAG to an immutable image tag}
+    restart: unless-stopped
+    depends_on:
+      kafka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      DB_HOST: postgres
+      DB_NAME: fleet_db
+      DB_USER: fleet_owner       # see ANSWERS.md: create a least-privilege role in init.sql and use it here instead
+      DB_PASSWORD_FILE: /run/secrets/db_password
+      PYTHONUNBUFFERED: "1"
+    secrets: [db_password]
+    # No source bind-mount and no host /var/log mount: the code is in the image, logs go to stdout.
+    init: true                                               # reaps zombies, forwards SIGTERM
+    stop_grace_period: 60s                                   # time to flush the batch and commit offsets before SIGKILL
+    user: "10001:10001"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:                                             # app must `touch /tmp/healthy` each loop iteration
+      test: ["CMD-SHELL", "test -n \"$(find /tmp/healthy -mmin -2 2>/dev/null)\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    networks: [backend]
+    deploy:
+      replicas: 2                                            # lets a rolling restart keep one consumer running (needs >= 2 partitions)
+      resources:
+        limits: { memory: 512m, cpus: "1.0" }                # a leak is killed and restarted here, not allowed to starve Postgres
+    logging: *default-logging
+
+networks:
+  backend:
+    driver: bridge
+    internal: true     # no inbound from the LAN and no outbound to the internet. Remove `internal` if the app needs egress.
+
+volumes:
+  zk-data:
+  zk-log:
+  kafka-data:
+  pgdata:
+
+secrets:
+  db_password:
+    file: ./secrets/db_password.txt
