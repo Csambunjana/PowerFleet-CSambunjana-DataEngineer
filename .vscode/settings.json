@@ -1,5 +1,5 @@
 {
   "python.testing.pytestEnabled": true,
-  "python.testing.pytestArgs": ["part1-python", "part1-python/validation"],
+  "python.testing.pytestArgs": ["part1-python"],
   "files.exclude": { "**/__pycache__": true, "**/.pytest_cache": true }
 }
