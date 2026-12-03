@@ -188,6 +188,9 @@ Possibly, but not as part of this launch, and I would not promise it yet. Predic
 - **Notification content:** rich notifications with driver and event detail (better for managers) versus minimal, in-region payloads. Chose minimal for residency; this is a product trade-off worth confirming.
 
 **AI tools used**
-- **IDE: Visual Studio Code** for review and editing. *(Confirm this is accurate.)*
-- **Kiro (AI agent)** drafted the architecture, the options analysis, the plan and the risks. It also ran two small calculations on `events.json` that are quoted above: the load arithmetic, and how often the 3-in-15-minutes rule fires on the sample (49 times, or 41 with a 15-minute cooldown). The cost figures, the latency budget and the driver-count assumption are estimates, not measurements, and are labelled as such. The Mermaid diagram was not rendered by a tool.
-- *(Edit this section so it describes your own use of AI accurately before you submit.)*
+- **Tool:** Kiro (AI coding assistant). **Editor:** Visual Studio Code. See the README for how I worked.
+- **What I used it for:** drafting the architecture, the options analysis, the rollout plan and the risks, and running two small calculations on `events.json` (the load arithmetic and how often the alert rule fires).
+- **How I directed it:** I guided Kiro with prompts, one task at a time, so that it did exactly what each question asks. When its output did not match what I wanted I corrected it with further prompts (for example: go task by task and explain each action; use only the number of tests the question allows; make the code readable for other engineers).
+- **My own work:** I read the requirements for this part myself and decided which assumptions to keep (they are listed above). I asked for the code comments, for clarity and readability, and Kiro wrote them. At my request Kiro also installed the tools needed to run and check the work.
+- **How it was checked:** the arithmetic and the two calculations on the sample data were run, and the quoted figures match their output.
+- **Not verified:** this is a design, so nothing was built or run. The cost figures, the latency budget and the number of active drivers are my estimates, not measurements. The Mermaid diagram was not rendered by a tool.
