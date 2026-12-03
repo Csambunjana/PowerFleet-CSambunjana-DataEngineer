@@ -20,7 +20,7 @@ BUGS FOUND  (each one is marked "BUG n" next to the code that fixes it)
     3 | organisation_id type is never controlled (int in     | A comparison like `col == "101"` against an
       | the JSON, text in file names / any caller).          | int column silently matches nothing. This is
       |                                                      | a HYPOTHESIS for the "240 filtered, 0 written"
-      |                                                      | production logs; see ANSWERS.md, 1a.
+      |                                                      | production logs; see README.md, 1a.
     4 | Org list comes from ALL events but the data comes    | An org with no overspeeding gets an empty
       | from overspeeding only; an empty result is silent.   | file and no signal. Looks like success.
     5 | generate_summary_stats() reads events_df['date'],    | KeyError: 'date' for any caller that passes

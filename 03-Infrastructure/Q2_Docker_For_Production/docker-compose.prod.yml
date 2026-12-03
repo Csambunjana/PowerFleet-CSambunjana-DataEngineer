@@ -4,7 +4,7 @@
 # check_compose.py, but the containers have never started. Verify with:  docker compose -f docker-compose.prod.yml config
 #
 # Scope: a SINGLE-HOST deployment. This removes the data-loss, security and restart problems of the dev file, but one host
-# is still one failure domain. For real availability, run Kafka and Postgres as managed services (see ANSWERS.md, Q2b)
+# is still one failure domain. For real availability, run Kafka and Postgres as managed services (see README.md, Q2b)
 # and keep only `event-processor` from this file, pointing KAFKA_BOOTSTRAP_SERVERS / DB_HOST at them.
 #
 # Needed before `up`:
@@ -111,7 +111,7 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       DB_HOST: postgres
       DB_NAME: fleet_db
-      DB_USER: fleet_owner       # see ANSWERS.md: create a least-privilege role in init.sql and use it here instead
+      DB_USER: fleet_owner       # see README.md: create a least-privilege role in init.sql and use it here instead
       DB_PASSWORD_FILE: /run/secrets/db_password
       PYTHONUNBUFFERED: "1"
     secrets: [db_password]

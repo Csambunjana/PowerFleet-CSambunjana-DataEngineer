@@ -1,5 +1,5 @@
 """Static checks on docker-compose.prod.yml (Docker is not installed, so `docker compose config` cannot be used).
-Run: .venv/bin/python part3-infrastructure/check_compose.py [path-to-compose-file]
+Run: .venv/bin/python 03-Infrastructure/Q2_Docker_For_Production/check_compose.py [path-to-compose-file]
 These checks prove the file parses and that it no longer contains the dev-file problems. They do NOT prove the
 containers start."""
 import sys

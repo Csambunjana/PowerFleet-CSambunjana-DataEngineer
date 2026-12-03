@@ -1,7 +1,7 @@
 """
 test_validator.py - tests for validator.py  (Part 1, Q2b)
 
-Run:  cd q2_data_validation && pytest -q
+Run:  cd Q2_Data_Validation && pytest -q
 
 Every test uses a fixed "now" (2022-01-06) so results do not depend on the day the tests run.
 The records are built by good_record(), which returns a valid event, then breaks one thing at a time.

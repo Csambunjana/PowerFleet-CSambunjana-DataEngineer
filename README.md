@@ -1,13 +1,50 @@
 # Data Engineer Assessment: Sambunjana
 
-| Part | Folder | Status |
-|---|---|---|
-| 1. Python | `part1-python/` | Done, tests run |
-| 2. C# | `part2-csharp/` | Compiles (.NET 8). De-duplicator tests pass. Consumer not run against real Kafka/Postgres |
-| 3. Infrastructure | `part3-infrastructure/` | Complete (Q1-Q3 and Decision Log). Spark rewrite tested locally; compose file and DAG reviewed, not run |
-| 4. Design scenario | `part4-design/` | Complete (4a-4e and Decision Log). Design only; diagram not rendered |
+Senior Data Engineer assessment (fleet telematics platform). One folder per part, one sub-folder per question. Open a question's folder to see its answer (`README.md`) and its code.
 
-Each part has an `ANSWERS.md` with the written answers and a Decision Log. Original data files are not included.
+## Contents
+
+### [01-Python](01-Python/README.md)
+| Question | Answer and code |
+|---|---|
+| Q1: Incident Debugging | [`Q1_Incident_Debugging/`](01-Python/Q1_Incident_Debugging/README.md) |
+| Q2: Data Validation | [`Q2_Data_Validation/`](01-Python/Q2_Data_Validation/README.md) |
+| Q3: Performance Optimisation | [`Q3_Performance_Opt/`](01-Python/Q3_Performance_Opt/README.md) |
+
+### [02-CSharp](02-CSharp/README.md)
+| Question | Answer and code |
+|---|---|
+| Q1: Event Consumer Code Review | [`Q1_Event_Consumer_Code_Review/`](02-CSharp/Q1_Event_Consumer_Code_Review/README.md) |
+| Q2: Cross-Language Implementation | [`Q2_Cross_Language_Implementation/`](02-CSharp/Q2_Cross_Language_Implementation/README.md) |
+
+### [03-Infrastructure](03-Infrastructure/README.md)
+| Question | Answer and code |
+|---|---|
+| Q1: PySpark Job Debugging | [`Q1_PySpark_Job_Debugging/`](03-Infrastructure/Q1_PySpark_Job_Debugging/README.md) |
+| Q2: Docker for Production | [`Q2_Docker_For_Production/`](03-Infrastructure/Q2_Docker_For_Production/README.md) |
+| Q3: Airflow DAG Code Review | [`Q3_Airflow_DAG_Code_Review/`](03-Infrastructure/Q3_Airflow_DAG_Code_Review/README.md) |
+
+### [04-Design](04-Design/README.md)
+One question with five tasks: [4a Design](04-Design/4a_Real_Time_Alerting_Design.md), [4b Data residency](04-Design/4b_Data_Residency.md), [4c Rollout plan](04-Design/4c_Phased_Rollout_Plan.md), [4d Top 3 risks](04-Design/4d_Top_3_Risks.md), [4e CEO reply](04-Design/4e_Reply_To_CEO_Predictive_Alerts.md).
+
+Each part's `README.md` also holds its **Decision Log** (assumptions, alternatives, AI tools). The original data files are not included.
+
+## Status at a glance
+
+| Part | What was run | What was not |
+|---|---|---|
+| 01-Python | 37 tests pass; fixes and rewrite checked against the real data | Python 3.9 (only 3.14 was run) |
+| 02-CSharp | Builds with no warnings; 12 de-duplicator tests pass | The consumer against a real Kafka and Postgres |
+| 03-Infrastructure | Spark rewrite tested locally (2 tests); compose file checked statically | The Spark job on real data, the compose file in Docker, the Airflow DAG |
+| 04-Design | Arithmetic and two calculations on `events.json` | A design: nothing is built. Costs are estimates; the diagram was not rendered |
+
+## How to run the checks
+
+```bash
+pytest 01-Python 03-Infrastructure -q                         # Python and Spark tests (needs Java + pyspark for Spark)
+cd 02-CSharp/Q2_Cross_Language_Implementation/tests && dotnet test   # C# tests (.NET 8)
+python 03-Infrastructure/Q2_Docker_For_Production/check_compose.py   # compose static check
+```
 
 ## Tools and environment
 

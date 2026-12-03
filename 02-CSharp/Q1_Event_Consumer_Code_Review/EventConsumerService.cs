@@ -2,7 +2,7 @@
 // plus the small changes they force). Target: .NET 6+, Confluent.Kafka 2.x, Npgsql 7+.
 //
 // BUILD STATUS: compiles on .NET 8 with 0 warnings. NOT EXECUTED: it needs a live Kafka broker and Postgres, which
-// were not available. See ANSWERS.md for the reasoning and the test plan (1c).
+// were not available. See README.md for the reasoning and the test plan (1c).
 //
 // Required once in the database (idempotency key):
 //   ALTER TABLE driver_events ADD CONSTRAINT uq_driver_events_event_id UNIQUE (event_id);

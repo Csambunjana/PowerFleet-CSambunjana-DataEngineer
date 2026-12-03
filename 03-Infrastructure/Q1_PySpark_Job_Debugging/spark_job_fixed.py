@@ -3,7 +3,7 @@ spark_job_fixed.py - daily driver risk scoring, rewritten as one set-based query
 
 NOT RUN: pyspark is not installed on the machine used to prepare this. Syntax-checked only.
 
-What changed vs. resources/spark_job.py (details and numbers in ANSWERS.md):
+What changed vs. resources/spark_job.py (details and numbers in README.md):
   1. No per-driver Python loop, no collect(), no chain of unions. Everything is groupBy/join, so Spark plans ONE job.
   2. Date filter applied at read time, columns pruned, and the 30-day window now has an upper bound (run_date).
   3. Events are reduced to ONE row per driver BEFORE the join. Each join key therefore appears once per side,

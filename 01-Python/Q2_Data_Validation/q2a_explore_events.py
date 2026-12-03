@@ -3,7 +3,7 @@ q2a_explore_events.py - reproducible data profiling for Part 1, Q2a.
 
 PURPOSE
     Q2a asks for at least 4 data-quality issues "you observe (or would expect in production)".
-    This script prints the OBSERVED ones, so every claim in ANSWERS.md can be re-checked:
+    This script prints the OBSERVED ones, so every claim in README.md can be re-checked:
 
         python q2a_explore_events.py path/to/events.json [path/to/trips.json]
 
@@ -12,7 +12,7 @@ PURPOSE
     test_validator.py instead.
 
 HOW TO READ THE OUTPUT
-    Each section prints a number and a one-line "so what". Section numbers match ANSWERS.md, Q2a.
+    Each section prints a number and a one-line "so what". Section numbers match README.md, Q2a.
 """
 import json
 import sys

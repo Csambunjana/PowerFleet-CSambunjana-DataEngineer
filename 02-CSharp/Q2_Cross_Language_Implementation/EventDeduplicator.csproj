@@ -1,21 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <!-- Q2: the thread-safe event de-duplicator. No third-party packages. Build: dotnet build -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
-    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- tests live in their own project -->
+    <!-- the tests live in their own project (tests/), so keep them out of this one -->
     <Compile Remove="tests/**" />
     <Compile Remove="EventDeduplicatorTests.cs" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <PackageReference Include="Confluent.Kafka" Version="2.*" />
-    <PackageReference Include="Npgsql" Version="8.*" />
   </ItemGroup>
 
 </Project>

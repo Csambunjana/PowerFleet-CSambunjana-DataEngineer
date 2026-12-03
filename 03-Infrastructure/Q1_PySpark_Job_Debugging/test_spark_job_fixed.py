@@ -1,5 +1,5 @@
 """Checks compute_risk_scores() against a plain-Python copy of the ORIGINAL per-driver logic.
-Run from the repo root:  .venv/bin/python -m pytest part3-infrastructure -q
+Run from the repo root:  .venv/bin/python -m pytest 03-Infrastructure -q
 Needs Java and pyspark."""
 import pytest
 
