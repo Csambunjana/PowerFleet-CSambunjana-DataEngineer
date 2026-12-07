@@ -34,7 +34,7 @@ Each part's `README.md` also holds its **Decision Log** (assumptions, alternativ
 | Part | What was run | What was not |
 |---|---|---|
 | 01-Python | 37 tests pass; fixes and rewrite checked against the real data | A real Python 3.9 or 3.10 interpreter (run on 3.14; older versions checked statically and with older pandas only) |
-| 02-CSharp | Builds with no warnings; 12 de-duplicator tests pass | The consumer against a real Kafka and Postgres |
+| 02-CSharp | Builds with no warnings on .NET 8 (also builds on .NET 6); 12 de-duplicator tests pass on .NET 8 | The consumer against a real Kafka and Postgres; the tests on .NET 6 |
 | 03-Infrastructure | Spark rewrite tested locally (2 tests); compose file checked statically | The Spark job on real data, the compose file in Docker, the Airflow DAG |
 | 04-Design | Arithmetic and two calculations on `events.json` | A design: nothing is built. Costs are estimates; the diagram was not rendered |
 

@@ -11,6 +11,13 @@
 #   export PROCESSOR_TAG=<git sha>                       # immutable image tag, never "latest"
 #   mkdir -p secrets && openssl rand -base64 32 > secrets/db_password.txt && chmod 600 secrets/db_password.txt
 #   (secrets/ is git-ignored)
+#   ./init.sql must exist next to this file (the original dev file assumed it too).
+#   Automatic topic creation is OFF below (a typo must fail, not create a new topic), so create the topic ONCE, after
+#   Kafka is healthy. The partition count is an assumption; the processor runs 2 replicas, so use at least 2:
+#     docker compose -f docker-compose.prod.yml up -d zookeeper kafka
+#     docker compose -f docker-compose.prod.yml exec kafka kafka-topics --bootstrap-server localhost:9092 \
+#         --create --if-not-exists --topic driver-events --partitions 3 --replication-factor 1
+#   (These two commands have not been run: Docker is not installed on the machine used to prepare this.)
 # The processor must read DB_PASSWORD_FILE (small app change), and must touch /tmp/healthy while it is making progress.
 
 name: fleet-pipeline

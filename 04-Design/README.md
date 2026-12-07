@@ -22,7 +22,7 @@ One file per task of the brief:
 - The existing platform runs in one cloud region with Kafka, Postgres, and a .NET backend that already holds fleet managers, device tokens and FCM/SendGrid integrations. The cloud provider is not stated; I use AWS-style terms as examples.
 - Whether the existing pipeline already respects EU/Brazil residency is unknown. I design the new system to be compliant independently and flag the question.
 - The Kafka topic's partition key is unknown, which is why I did not rely on partition-local state.
-- 50,000 events per hour is the peak across all customers; about 50,000 active drivers (a guess) for the Redis size. I do not know the real driver count.
+- 50,000 events per hour is the peak across all customers; about 50,000 active drivers (a guess) for the Redis size. I do not know the real driver count. Cross-check: the sample file has about 1.4 events per driver per hour, which puts 50,000 events per hour at about 36,000 active drivers, the same order of magnitude. The sample looks synthetic, so this supports the guess only loosely. At that rate a driver has about 0.35 events inside a 15-minute window, so the real state is far smaller than the 1 KB per driver bound (about 50 MB).
 - "Within 30 seconds" starts at arrival in Kafka (see the ambiguities list); "notified" means accepted by FCM/SendGrid.
 - About 25% of team time goes to existing systems; the regional cell cost figures are my estimates, not quotes.
 

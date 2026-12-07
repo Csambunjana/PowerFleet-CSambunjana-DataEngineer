@@ -103,6 +103,7 @@ GRANT INSERT, SELECT ON driver_events TO fleet_app;
 ```
 
 **What I could not verify, and you should check before relying on it:**
+- **The Kafka topic is not created by this file.** Automatic creation is off, so the topic `driver-events` has to be created once by hand; the exact command is in the compose file's header. Without it, the processor has nothing to read. I did not add a creation service because it would need its own healthcheck and restart rules, and I cannot test it without Docker.
 - Healthcheck commands (`nc` in the Zookeeper image, `kafka-broker-api-versions` in the Kafka image) are what I believe those images contain. They have not been run.
 - The processor healthcheck assumes the app touches `/tmp/healthy`. That app code was not in the assessment, so it is an assumption.
 - `deploy.replicas` and `deploy.resources.limits` are honoured by Docker Compose v2 outside Swarm. Older v1 ignores them.

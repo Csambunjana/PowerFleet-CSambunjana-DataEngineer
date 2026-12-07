@@ -26,7 +26,7 @@ What they do **not** do: read Parquet from S3, run at 15 million rows, or reprod
 ### 1a. Diagnosis
 
 **Reading the table first.**
-- The stages add up to 2 + 3 + 165 + 15 + 18 + 22 = **225 min**. Stage 2 alone is **73%** of that.
+- The stages add up to 2 + 3 + 165 + 15 + 18 + 22 = **225 min** (3 h 45 min; the brief says "over 4 hours", so about 15 minutes are probably scheduling gaps the table does not show). Stage 2 alone is **73%** of that.
 - Data grew 3x (5M to 15M trips) but the runtime grew about 5.3x (45 min to 240 min). Runtime growing faster than data is the signature of skew or of per-item overhead, not of "needs a bigger cluster".
 - Every stage uses 200 tasks. That is the default `spark.sql.shuffle.partitions`, which nobody has tuned to the data size.
 
@@ -35,7 +35,7 @@ One discrepancy I want to flag rather than hide: **the code contains no join.** 
 #### Issue 1: Skewed shuffle stage (stage 2: 2h45m, skew 47x)
 
 *What the metrics say.* Skew of 47x means the slowest task took 47 times the median. A stage ends only when its slowest task ends. If the stage ran 165 min, the median task took about 165 / 47 = **3.5 min** and one task ran for roughly the whole 165 min while the other 199 sat idle.
-Size follows the same pattern. 12.3 GB over 200 partitions is about 61 MB per partition. A partition 47x larger is about **2.9 GB** in a single task. That explains the occasional `OutOfMemoryError`: that one task has to hold and sort/hash 2.9 GB, plus spill.
+Size follows the same pattern, if the time skew is also a size skew (an assumption). 12.3 GB over 200 partitions is about 61 MB per partition on average. A partition 47x larger is up to about **2.9 GB** in a single task (an upper estimate: when data is skewed, the median partition is smaller than the average). That explains the occasional `OutOfMemoryError`: that one task has to hold and sort/hash 2.9 GB, plus spill.
 
 *What causes it.* The work is keyed by `driver_id`. A hot key sends a disproportionate share of rows to a single partition. Likely culprits, which I cannot confirm without the data: `NULL` or placeholder driver ids (for example `0`, `-1`, `"unknown"`) from devices that are not assigned, or one very large fleet whose driver ids dominate. Quick check on the real data: `events.groupBy("driver_id").count().orderBy(F.desc("count")).show(20)`.
 The code makes this worse by shipping raw event rows to the key. It never reduces them before the shuffle.
