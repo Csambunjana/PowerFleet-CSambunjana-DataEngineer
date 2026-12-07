@@ -7,7 +7,42 @@
 | `event_processor_fixed.py` | 1b: the corrected script. Each bug is marked `BUG n` where it is fixed. |
 | `test_event_processor.py` | 1c: the three unit tests. |
 
-**Run:** `pytest -q`
+**How to run** (repository root, virtual environment active; see [Setup in the root README](../../README.md#how-to-run-the-checks))
+
+1. The three tests, against the fixed script:
+
+```bash
+pytest 01-Python/Q1_Incident_Debugging -q
+```
+
+   Expected: `4 passed` (three tests; the first runs twice, once with integer ids and once with text ids).
+
+2. The fixed script on the real data:
+
+```bash
+python 01-Python/Q1_Incident_Debugging/event_processor_fixed.py ~/Downloads/data-engineer-assessment/data/events.json /tmp/overspeeding_reports
+```
+
+   Expected:
+
+```text
+[INFO] Loaded 1000 events; 240 overspeeding; 30 aggregate rows
+[INFO] Wrote 15 rows to /tmp/overspeeding_reports/overspeeding_report_101.csv
+[INFO] Wrote 15 rows to /tmp/overspeeding_reports/overspeeding_report_102.csv
+```
+
+   (Each line also starts with a timestamp.) The 240 matches the production log. The reports are in `/tmp/overspeeding_reports/`.
+
+3. Prove the same tests fail on the **original** script:
+
+```bash
+mkdir -p /tmp/q1_original
+cp ~/Downloads/data-engineer-assessment/assessment/resources/event_processor.py /tmp/q1_original/
+cp 01-Python/Q1_Incident_Debugging/test_event_processor.py /tmp/q1_original/
+(cd /tmp/q1_original && EVENT_PROCESSOR_MODULE=event_processor python -m pytest -q -p no:cacheprovider)
+```
+
+   Expected: `4 failed` (`KeyError: 'organisation_id'` and `KeyError: 'date'`). `EVENT_PROCESSOR_MODULE` tells the tests which script to load; the default is the fixed one.
 
 ---
 
@@ -53,7 +88,7 @@ Fixed script: `event_processor_fixed.py`. The same numbering is used in the code
 
 **Behaviour changes to be aware of:** the output CSVs now contain `driver_id` and `date`; organisation ids are text; logging replaces `print`.
 
-**Check on the real data:** `python event_processor_fixed.py events.json out/` reports 240 overspeeding events, in 30 aggregate rows across the two organisations, matching the 240 in the production log.
+**Check on the real data** (step 2 under *How to run* above): the fixed script reports 240 overspeeding events, in 30 aggregate rows across the two organisations, matching the 240 in the production log.
 
 ### 1c. Unit tests
 
@@ -65,4 +100,4 @@ Fixed script: `event_processor_fixed.py`. The same numbering is used in the code
 | `test_org_without_overspeeding_is_reported_not_lost` | Bugs 4, 6 | An org with no overspeeding gets a header-only file; the output folder is created; other orgs are unaffected. |
 | `test_summary_stats_accepts_raw_events` | Bug 5 | `generate_summary_stats` works on raw events and returns the right counts and date range. |
 
-Evidence that they would have caught the bugs: the tests only call functions that exist in both versions, so the same file runs against the original. On the **fixed** script all pass (3 tests, shown as 4 results because the first test runs twice). On the **original**, all 4 fail with `KeyError`. Command: `EVENT_PROCESSOR_MODULE=event_processor pytest -q` with the original copied next to the test.
+Evidence that they would have caught the bugs: the tests only call functions that exist in both versions, so the same file runs against the original. On the **fixed** script all pass (3 tests, shown as 4 results because the first test runs twice). On the **original**, all 4 fail with `KeyError`. Step 3 under *How to run* above gives the exact commands.

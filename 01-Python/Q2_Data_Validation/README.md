@@ -8,7 +8,72 @@
 | `validator.py` | 2b: the validation framework (rules, severities, report, file handling). |
 | `test_validator.py` | 2b: its tests. |
 
-**Run:** `python q2a_explore_events.py events.json trips.json`, and `pytest -q`
+**How to run** (repository root, virtual environment active; see [Setup in the root README](../../README.md#how-to-run-the-checks))
+
+1. The 25 validator tests:
+
+```bash
+pytest 01-Python/Q2_Data_Validation -q
+```
+
+   Expected: `25 passed`.
+
+2. Q2a: reproduce every data-quality finding from the real files:
+
+```bash
+python 01-Python/Q2_Data_Validation/q2a_explore_events.py ~/Downloads/data-engineer-assessment/data/events.json ~/Downloads/data-engineer-assessment/data/trips.json
+```
+
+   Key lines to look for: `overlapping event pairs for one driver across two organisations: 46` and `rows whose timestamp is earlier than the previous row's: 482 of 999`.
+
+3. Validate the real file. `--as-of 2022-01-06` tells the validator to treat that date as "today", because the sample data is from January 2022:
+
+```bash
+python 01-Python/Q2_Data_Validation/validator.py ~/Downloads/data-engineer-assessment/data/events.json --as-of 2022-01-06
+```
+
+   Expected:
+
+```text
+VALIDATION REPORT
+  total records          : 1000
+  PASSED  (accepted)     : 1000
+      clean              : 1000
+      auto-fixed         : 0
+      flagged for review : 0
+  FAILED  (rejected)     : 0
+  [DATASET] 3 driver_id value(s) appear under more than one organisation_id, e.g. {1001: [101, 102], 1002: [101, 102], 1003: [101, 102]}. Is driver_id unique only within an organisation? If so, never join on driver_id alone.
+```
+
+   The `[DATASET]` line is the important finding. It does not reject any record.
+
+4. The same file **without** `--as-of`: all 1000 records are flagged as stale, because they are old compared with today's date. That is the correct behaviour:
+
+```bash
+python 01-Python/Q2_Data_Validation/validator.py ~/Downloads/data-engineer-assessment/data/events.json
+```
+
+
+5. A deliberately messy file, to see rejections:
+
+```bash
+cat > /tmp/messy.json <<'EOF'
+[{"id":1,"timestamp":"2022-01-05T10:00:00.000Z","organisation_id":101,"driver_id":1001,"event_name":"Overspeeding","event_duration":30},
+ {"id":1,"timestamp":"2022-01-05T10:00:00.000Z","organisation_id":101,"driver_id":1001,"event_name":"Overspeeding","event_duration":30},
+ {"id":3,"timestamp":"not-a-date","organisation_id":101,"driver_id":1002,"event_name":"Overspeeding","event_duration":5},
+ {"id":5,"timestamp":"2022-01-05T12:00:00.000Z","organisation_id":101,"driver_id":1002,"event_name":"Overspeeding","event_duration":0},
+ null]
+EOF
+```
+
+```bash
+python 01-Python/Q2_Data_Validation/validator.py /tmp/messy.json --as-of 2022-01-06
+echo "exit code: $?"
+```
+
+   Expected: `total records: 5`, `PASSED: 1`, `FAILED: 4` (a duplicate id, an unparseable timestamp, a zero duration, a record that is not an object), and `exit code: 2`.
+
+Exit codes: `0` = every record accepted, `1` = the file itself is unusable (missing, empty, not JSON), `2` = some records were rejected.
 
 ---
 

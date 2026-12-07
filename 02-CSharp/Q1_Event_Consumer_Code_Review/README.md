@@ -7,7 +7,15 @@
 | `EventConsumerService.cs` | 1b: the corrected consumer. The three fixes are marked `FIX 1`, `FIX 2`, `FIX 3`. |
 | `EventConsumer.csproj` | Project file (.NET 8, Confluent.Kafka, Npgsql). |
 
-**Run:** `dotnet build`
+**How to run** (repository root; setup is in the [root README](../../README.md#how-to-run-the-checks)). .NET 8 needs the two `export` lines from Setup.
+
+```bash
+(cd 02-CSharp/Q1_Event_Consumer_Code_Review && dotnet build)
+```
+
+Expected: `Build succeeded.` with `0 Warning(s)` and `0 Error(s)`. The first build downloads the Confluent.Kafka and Npgsql packages, so it needs internet.
+
+This project is **build-only**: there are no automated tests for the consumer, because testing it properly needs a live Kafka broker and Postgres. The three test scenarios in 1c describe how that would be done.
 
 ---
 

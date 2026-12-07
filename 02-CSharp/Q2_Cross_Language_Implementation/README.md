@@ -9,7 +9,27 @@
 | `EventDeduplicator.csproj` | Project file for the service (no packages). |
 | `tests/EventDeduplicator.Tests.csproj` | Project file for the tests. |
 
-**Run:** `dotnet build`, then `cd tests && dotnet test`
+**How to run** (repository root; setup is in the [root README](../../README.md#how-to-run-the-checks)). .NET 8 needs the two `export` lines from Setup.
+
+```bash
+(cd 02-CSharp/Q2_Cross_Language_Implementation && dotnet build)
+```
+
+Expected: `Build succeeded.` with 0 warnings and 0 errors.
+
+```bash
+(cd 02-CSharp/Q2_Cross_Language_Implementation/tests && dotnet test)
+```
+
+Expected: `Passed!  - Failed: 0, Passed: 12, Skipped: 0, Total: 12`. (8 test methods, shown as 12 cases because the invalid-input test runs with 5 different inputs.)
+
+To check the two concurrency tests are not flaky, repeat the run 20 times:
+
+```bash
+(cd 02-CSharp/Q2_Cross_Language_Implementation/tests && for i in $(seq 1 20); do dotnet test --no-build 2>&1 | grep -E "Passed!|Failed!"; done)
+```
+
+Every line should say `Passed!`.
 
 ---
 

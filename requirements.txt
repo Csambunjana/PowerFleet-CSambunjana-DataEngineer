@@ -1,0 +1,7 @@
+# Python packages for running the tests and scripts in this repository.
+# Versions are the ones the work was checked with (Python 3.14).
+# Spark tests (03-Infrastructure/Q1_...) also need Java 17 or newer on the PATH.
+pytest>=9
+pandas>=3
+pyspark>=4.3
+pyyaml>=6

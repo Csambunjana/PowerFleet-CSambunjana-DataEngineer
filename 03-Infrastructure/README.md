@@ -4,11 +4,11 @@ Each question has its own folder, with the written answer and any code next to i
 
 | Question | Answer | Code and how to run it |
 |---|---|---|
-| **Q1 — PySpark Job Debugging** | [`Q1_PySpark_Job_Debugging/README.md`](Q1_PySpark_Job_Debugging/README.md): 1a diagnosis, 1b rewrite, 1c 100M-trip plan | `Q1_PySpark_Job_Debugging/spark_job_fixed.py`. Tests: `cd Q1_PySpark_Job_Debugging && pytest -q` (needs Java and pyspark) |
-| **Q2 — Docker for Production** | [`Q2_Docker_For_Production/README.md`](Q2_Docker_For_Production/README.md): 2a issues, 2b corrected file, 2c Compose vs Kubernetes | `Q2_Docker_For_Production/docker-compose.prod.yml`. Static check: `python Q2_Docker_For_Production/check_compose.py` (Docker is not needed) |
+| **Q1 — PySpark Job Debugging** | [`Q1_PySpark_Job_Debugging/README.md`](Q1_PySpark_Job_Debugging/README.md): 1a diagnosis, 1b rewrite, 1c 100M-trip plan | `Q1_PySpark_Job_Debugging/spark_job_fixed.py`. Tests: `pytest 03-Infrastructure/Q1_PySpark_Job_Debugging -q` (needs Java and pyspark; expect 2 passed) |
+| **Q2 — Docker for Production** | [`Q2_Docker_For_Production/README.md`](Q2_Docker_For_Production/README.md): 2a issues, 2b corrected file, 2c Compose vs Kubernetes | `Q2_Docker_For_Production/docker-compose.prod.yml`. Static check: `python 03-Infrastructure/Q2_Docker_For_Production/check_compose.py` (Docker is not needed; expect OK) |
 | **Q3 — Airflow DAG Code Review** | [`Q3_Airflow_DAG_Code_Review/README.md`](Q3_Airflow_DAG_Code_Review/README.md): 3a the PR review (🚫 / ⚠️ / 💡), 3b the reply to the junior engineer | Review only, as the question asks. The review contains a short code sketch of the main fixes. |
 
-What was and was not run is stated at the top of each question's file.
+Run commands are from the repository root (setup in the [root README](../README.md#how-to-run-the-checks)). What was and was not run is stated at the top of each question's file.
 
 ---
 

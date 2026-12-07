@@ -11,6 +11,7 @@ THREE VERSIONS ARE TIMED, to show what each optimisation is actually worth:
     optimised       the full rewrite (optimisations 1, 2 and 3)          O(N)
 """
 import json
+import os
 import random
 import sys
 import tempfile
@@ -73,6 +74,10 @@ def main() -> None:
     now = datetime(2025, 6, 1)
 
     if len(sys.argv) > 1:   # a real file: it is from 2022, so pin `now` next to it
+        if not os.path.isfile(sys.argv[1]):
+            sys.exit(f"Not a file: {sys.argv[1]!r}\n"
+                     "Pass the path to events.json, or run with no arguments for the synthetic benchmark.\n"
+                     "(If you pasted a command with a trailing '# comment', zsh passed the comment as an argument.)")
         real_now = datetime(2022, 1, 6)
         a = calculate_rolling_risk_scores_original(sys.argv[1], 30, real_now)
         b = calculate_rolling_risk_scores(sys.argv[1], 30, real_now)

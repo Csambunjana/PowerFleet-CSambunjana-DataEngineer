@@ -9,6 +9,8 @@ One folder per question. Open a folder to see its answer (`README.md`) and its c
 
 > **What was and was not verified.** .NET 8 (`dotnet@8`, through Homebrew) was installed and both projects were built: the consumer compiles with 0 errors and 0 warnings against Confluent.Kafka 2.x and Npgsql 8, and the de-duplicator's 12 xUnit cases pass. **Not verified:** the consumer has never been run (it needs a live Kafka and Postgres), so its behaviour is reviewed and compiled, not proven.
 
+**To run:** each question's README has a *How to run* section. In short, from the repository root with .NET 8 set up as in the root README: `(cd 02-CSharp/Q2_Cross_Language_Implementation/tests && dotnet test)` should report 12 passed.
+
 ---
 
 ## Decision Log

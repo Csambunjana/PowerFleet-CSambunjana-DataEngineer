@@ -7,7 +7,17 @@
 | `spark_job_fixed.py` | 1b: the rewritten job. Every change is explained in comments. |
 | `test_spark_job_fixed.py` | Checks the rewrite gives the same scores as the original logic. |
 
-**Run:** `pytest -q` (needs Java and pyspark)
+**How to run** (repository root; setup is in the [root README](../../README.md#how-to-run-the-checks)). Needs Java 17+ and `pyspark` (installed by `requirements.txt`).
+
+```bash
+pytest 03-Infrastructure/Q1_PySpark_Job_Debugging -q
+```
+
+Expected: `2 passed` (the warning about pandas is harmless). It takes about 15 seconds because it starts a local Spark session.
+
+What the tests do: they build tiny trips and events tables, run the rewritten `compute_risk_scores()` on them, and compare the result with a plain-Python copy of the original per-driver logic. Edge cases covered: a driver with zero distance, a driver with events but no trips, a null driver id, and an unknown event name.
+
+What they do **not** do: read Parquet from S3, run at 15 million rows, or reproduce the skew. The job itself (`spark_job_fixed.py`) was not run on a cluster.
 
 ---
 

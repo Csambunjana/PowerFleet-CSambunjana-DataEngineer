@@ -40,17 +40,77 @@ Each part's `README.md` also holds its **Decision Log** (assumptions, alternativ
 
 ## How to run the checks
 
+Every command is run **from the repository root**, with the virtual environment active. The examples assume the repo is in `~/Downloads/Sambunjana-DataEngineer-Assessment` and the assessment data is in `~/Downloads/data-engineer-assessment/data`; if yours are elsewhere, change those two paths. Do not paste a `# comment` at the end of a command: zsh passes it to the program as an argument.
+
+### 1. Setup
+
 ```bash
-pytest 01-Python 03-Infrastructure -q                         # Python and Spark tests (needs Java + pyspark for Spark)
-cd 02-CSharp/Q2_Cross_Language_Implementation/tests && dotnet test   # C# tests (.NET 8)
-python 03-Infrastructure/Q2_Docker_For_Production/check_compose.py   # compose static check
+cd ~/Downloads/Sambunjana-DataEngineer-Assessment
+source .venv/bin/activate
+export DOTNET_ROOT=/opt/homebrew/opt/dotnet@8/libexec
+export PATH=/opt/homebrew/opt/dotnet@8/bin:$PATH
 ```
+
+Run this once per terminal window. Your prompt should then start with `(.venv)`. The two `export` lines are needed because Homebrew installs .NET 8 "keg-only" (it does not add it to your PATH).
+
+**First time on a new machine** (the `.venv` folder is not in GitHub):
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+brew install dotnet@8
+```
+
+The Spark tests also need Java 17 or newer (`java -version`).
+
+### 2. Quick check: the three commands
+
+Python and Spark tests (needs Java and pyspark for the Spark tests):
+
+```bash
+pytest 01-Python 03-Infrastructure -q
+```
+
+Expected: `39 passed` (37 in Part 1 and 2 Spark tests). About 15 seconds, most of it starting Spark.
+
+C# tests (.NET 8). The parentheses run the `cd` in a subshell, so you stay in the repository root for the next command:
+
+```bash
+(cd 02-CSharp/Q2_Cross_Language_Implementation/tests && dotnet test)
+```
+
+Expected: `Passed!  - Failed: 0, Passed: 12, Skipped: 0, Total: 12`. The first run downloads NuGet packages, so it needs internet.
+
+Compose file static check (Docker is not needed):
+
+```bash
+python 03-Infrastructure/Q2_Docker_For_Production/check_compose.py
+```
+
+Expected: `OK: 4 services passed docker-compose.prod.yml static checks`
+
+### 3. One question at a time
+
+Each question's `README.md` has a **How to run** section with its commands and the output to expect: [Q1 Incident Debugging](01-Python/Q1_Incident_Debugging/README.md), [Q2 Data Validation](01-Python/Q2_Data_Validation/README.md), [Q3 Performance](01-Python/Q3_Performance_Opt/README.md), [C# Q1](02-CSharp/Q1_Event_Consumer_Code_Review/README.md), [C# Q2](02-CSharp/Q2_Cross_Language_Implementation/README.md), [Spark](03-Infrastructure/Q1_PySpark_Job_Debugging/README.md), [Docker](03-Infrastructure/Q2_Docker_For_Production/README.md). (Part 3 Q3 and Part 4 are written answers with nothing to run.)
+
+### Troubleshooting
+
+| What you see | Cause and fix |
+|---|---|
+| `python: command not found` | The virtual environment is not active. Run `source .venv/bin/activate`. (macOS has `python3` but no bare `python`; the venv provides it.) |
+| `ModuleNotFoundError: No module named 'yaml'` or `'pyspark'` | Same cause. If it persists, run `pip install -r requirements.txt`. |
+| Spark tests are skipped, or Java errors | Install Java 17+ and check `java -version`. |
+| `dotnet: command not found`, or the wrong version | Run the two `export` lines from Setup. |
+| `FileNotFoundError: '#'` or `no such file or directory: path` | A `# comment` was pasted at the end of a command, or a placeholder such as `<path>` was left in. Use the commands exactly as written. |
+| `can't open file ... check_compose.py`, right after the C# command | A `cd` moved you out of the repository root. Use the parenthesised C# command above, or `cd` back to the repo root. |
+| `file not found: ...events.json` | The data is not at `~/Downloads/data-engineer-assessment/data`. Change the path in the command. |
 
 ## Tools and environment
 
 - **IDE: Visual Studio Code** (macOS, zsh). Used to open, review and edit the files, run pytest, and build and test the C#. It supports Python and C# in one workspace (Python and C# Dev Kit extensions) and is a standard, widely used editor.
 - **AI assistant: Kiro.** See the declaration below.
-- **Runtime:** Python 3.14, pandas 3.0, pytest 9, Java 21, pyspark 4.3.0 (local `.venv`, not committed). `dotnet@8` 8.0.134 (Homebrew, keg-only). Docker is not installed, so the Part 3 compose file cannot be run.
+- **Runtime:** Python 3.14, pandas 3.1, pytest 9.2, Java 21, pyspark 4.3.0 (local `.venv`, not committed). `dotnet@8` 8.0.134 (Homebrew, keg-only). Docker is not installed, so the Part 3 compose file cannot be run.
 - **AI usage:** see the "AI tools used" entry in each part's Decision Log.
 
 ## AI usage declaration

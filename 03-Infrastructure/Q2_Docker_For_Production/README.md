@@ -7,7 +7,26 @@
 | `docker-compose.prod.yml` | 2b: the corrected compose file. |
 | `check_compose.py` | Static checks on a compose file (Docker is not needed). |
 
-**Run:** `python check_compose.py` (checks the corrected file) or `python check_compose.py path/to/other.yml`
+**How to run** (repository root; setup is in the [root README](../../README.md#how-to-run-the-checks)). Docker is **not** needed: the checker only reads the YAML.
+
+1. Check the corrected file:
+
+```bash
+python 03-Infrastructure/Q2_Docker_For_Production/check_compose.py
+```
+
+   Expected: `OK: 4 services passed docker-compose.prod.yml static checks`
+
+2. Check the **original** development file, to see what was wrong with it:
+
+```bash
+python 03-Infrastructure/Q2_Docker_For_Production/check_compose.py ~/Downloads/data-engineer-assessment/assessment/resources/docker-compose.yml
+echo "exit code: $?"
+```
+
+   Expected: a `PROBLEMS:` list of **32** findings (no restart policy, published ports, passwords in the environment, no volumes for Kafka, and so on) and `exit code: 1`.
+
+This proves the file is well-formed and no longer has those problems. It does **not** prove the containers start; `docker compose -f 03-Infrastructure/Q2_Docker_For_Production/docker-compose.prod.yml config` and then `up` in a test environment would.
 
 ---
 
