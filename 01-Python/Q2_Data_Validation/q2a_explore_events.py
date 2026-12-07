@@ -14,6 +14,8 @@ PURPOSE
 HOW TO READ THE OUTPUT
     Each section prints a number and a one-line "so what". Section numbers match README.md, Q2a.
 """
+from __future__ import annotations  # lets `str | None` in a type hint load on Python 3.9
+
 import json
 import sys
 

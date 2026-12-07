@@ -33,7 +33,7 @@ Each part's `README.md` also holds its **Decision Log** (assumptions, alternativ
 
 | Part | What was run | What was not |
 |---|---|---|
-| 01-Python | 37 tests pass; fixes and rewrite checked against the real data | Python 3.9 (only 3.14 was run) |
+| 01-Python | 37 tests pass; fixes and rewrite checked against the real data | A real Python 3.9 or 3.10 interpreter (run on 3.14; older versions checked statically and with older pandas only) |
 | 02-CSharp | Builds with no warnings; 12 de-duplicator tests pass | The consumer against a real Kafka and Postgres |
 | 03-Infrastructure | Spark rewrite tested locally (2 tests); compose file checked statically | The Spark job on real data, the compose file in Docker, the Airflow DAG |
 | 04-Design | Arithmetic and two calculations on `events.json` | A design: nothing is built. Costs are estimates; the diagram was not rendered |
@@ -62,7 +62,7 @@ pip install -r requirements.txt
 brew install dotnet@8
 ```
 
-The Spark tests also need Java 17 or newer (`java -version`).
+The Spark tests also need Java 17 or newer (`java -version`) and Python 3.11 or newer, because pyspark 4 requires it. On an older Python the Spark tests are skipped, not failed, and `requirements.txt` leaves pyspark out.
 
 ### 2. Quick check: the three commands
 
@@ -72,7 +72,7 @@ Python and Spark tests (needs Java and pyspark for the Spark tests):
 pytest 01-Python 03-Infrastructure -q
 ```
 
-Expected: `39 passed` (37 in Part 1 and 2 Spark tests). About 15 seconds, most of it starting Spark.
+Expected: `39 passed` (37 in Part 1 and 2 Spark tests). About 15 seconds, most of it starting Spark. On Python older than 3.11 you would see `37 passed, 1 skipped` (the Spark test file is skipped).
 
 C# tests (.NET 8). The parentheses run the `cd` in a subshell, so you stay in the repository root for the next command:
 

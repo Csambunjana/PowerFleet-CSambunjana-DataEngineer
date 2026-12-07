@@ -1,7 +1,11 @@
 # Python packages for running the tests and scripts in this repository.
-# Versions are the ones the work was checked with (Python 3.14).
-# Spark tests (03-Infrastructure/Q1_...) also need Java 17 or newer on the PATH.
-pytest>=9
-pandas>=3
-pyspark>=4.3
+# The work was run on Python 3.14. pip can resolve the three packages below for Python 3.9 to 3.14 (checked with
+# `pip download --python-version`); the Part 1 tests also pass on the oldest versions allowed here (pandas 2.3,
+# pytest 8.4). They have not been run on a real Python 3.9.
+pytest>=8
+pandas>=2
 pyyaml>=6
+
+# Spark tests: pyspark 4.3 (the version tested) needs Python 3.11+ (and Java 17+ on the PATH). On older Python pip skips this line
+# and the Spark tests are skipped, not failed.
+pyspark>=4.3; python_version >= "3.11"
